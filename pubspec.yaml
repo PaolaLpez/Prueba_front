@@ -1,0 +1,45 @@
+name: frotend
+description: "Plataforma Integral de Pagos y Servicios con GestoPago - Versiones Web y Móvil Flutter"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # Conexión HTTP y consumo REST
+  http: ^1.2.1
+
+  # Gestión de Estado reactiva
+  provider: ^6.1.2
+
+  # Persistencia de credenciales, sesiones e historial
+  shared_preferences: ^2.2.3
+
+  # Formato de fechas, monedas y números
+  intl: ^0.19.0
+
+  # Tipografía y diseño moderno
+  google_fonts: ^6.2.1
+
+  # Carga y caché de imágenes / logotipos
+  cached_network_image: ^3.3.1
+
+  # Iconos adicionales y utilidades
+  flutter_svg: ^2.0.10+1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
+    - assets/logos/
