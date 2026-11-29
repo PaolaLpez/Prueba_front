@@ -511,6 +511,7 @@ class EmailDispatchService {
            GESTOPAGO SERVICIOS DIGITALES          
          COMPROBANTE DE PAGO NO APLICADO          
 ==================================================
+STATUS:              -1 (RECHAZADA / FALLIDA)
 ESTATUS:             RECHAZADA POR GESTOPAGO ✕
 MOTIVO DE RECHAZO:   ${rejectionReason ?? 'Operación no autorizada por el proveedor'}
 FOLIO / VERIFICACIÓN: $numVerif
@@ -553,7 +554,7 @@ Guarda este comprobante como respaldo oficial.
     final headerIcon = isRejected ? '✕' : '✓';
     final headerTitle = isRejected ? '¡TRANSACCIÓN RECHAZADA!' : '¡PAGO EXITOSO!';
     final headerSubtitle = isRejected
-        ? 'Comprobante de Operación No Aplicada • GestoPago'
+        ? 'STATUS: -1 (RECHAZADA / FALLIDA) • GESTOPAGO'
         : 'Comprobante Digital Oficial • GestoPago';
 
     final parrafoIntro = isRejected
@@ -561,13 +562,16 @@ Guarda este comprobante como respaldo oficial.
         : 'Tu transacción ha sido confirmada y aplicada exitosamente a través de la pasarela <strong style="color:#38bdf8;">GestoPago</strong>. A continuación encontrarás el desglose oficial de tu operación:';
 
     final statusCell = isRejected
-        ? '<td style="padding:11px 16px; text-align:right; font-weight:800; color:#ef4444;">RECHAZADA POR GESTOPAGO ✕</td>'
-        : '<td style="padding:11px 16px; text-align:right; font-weight:800; color:#10b981;">APROBADA Y APLICADA ✓</td>';
+        ? '<td style="padding:11px 16px; text-align:right; font-weight:800; color:#ef4444;"><span style="background:rgba(239, 68, 68, 0.25); border:1px solid #ef4444; padding:3px 8px; border-radius:6px; font-size:12px; margin-right:6px; color:#ffffff;">-1</span> RECHAZADA / FALLIDA ✕</td>'
+        : '<td style="padding:11px 16px; text-align:right; font-weight:800; color:#10b981;"><span style="background:rgba(16, 185, 129, 0.25); border:1px solid #10b981; padding:3px 8px; border-radius:6px; font-size:12px; margin-right:6px; color:#ffffff;">00</span> APROBADA Y APLICADA ✓</td>';
 
     final motivoCardHtml = isRejected ? '''
-              <div style="background:#450a0a; border:1px solid #dc2626; border-radius:10px; padding:12px 16px; margin:14px 0; color:#fecaca; font-size:12.5px; line-height:1.4;">
-                <strong style="color:#ffffff;">Motivo del Rechazo:</strong> ${rejectionReason ?? 'Operación rechazada por el carrier'}
-                <div style="margin-top:4px; color:#86efac; font-size:11.5px;">✓ Tu saldo no fue afectado y se encuentra íntegro en tu cuenta.</div>
+              <div style="background:#450a0a; border:1px solid #dc2626; border-radius:12px; padding:14px 16px; margin:14px 0; color:#fecaca; font-size:12.5px; line-height:1.45;">
+                <div style="color:#ffffff; font-weight:800; font-size:13.5px; margin-bottom:6px;">
+                  ⚠️ STATUS: -1 (RECHAZADA / FALLIDA)
+                </div>
+                <div><strong style="color:#ffffff;">Motivo:</strong> ${rejectionReason ?? 'Transacción Rechazada: Por el momento el carrier no responde, favor de intentar mas tarde.'}</div>
+                <div style="margin-top:6px; color:#86efac; font-size:11.5px;">✓ Tu saldo ha sido protegido y no se aplicó ningún cobro a tu cuenta bancaria.</div>
               </div>
 ''' : '';
 
@@ -654,6 +658,7 @@ Guarda este comprobante como respaldo oficial.
               <!-- Tirilla Digital de Respaldo -->
               <div style="background:#0f172a; border:1px dashed #334155; border-radius:10px; padding:14px 16px; margin:20px 0 10px; font-family:'Courier New', monospace; font-size:11.5px; color:#94a3b8; line-height:1.5;">
                 <div style="text-align:center; color:${isRejected ? '#ef4444' : '#38bdf8'}; font-weight:700; margin-bottom:6px;">--- TIRILLA DIGITAL AUTÓNOMA ---</div>
+                <div>STATUS:       ${isRejected ? '-1 (RECHAZADA / FALLIDA)' : '00 (APROBADA)'}</div>
                 <div>AUTORIZACIÓN: $numAuth</div>
                 <div>FOLIO:        $numVerif</div>
                 <div>OPERACIÓN:    ${isRejected ? 'RECHAZADA POR PROVEEDOR GESTOPAGO' : 'APROBADA POR RED TRANSACCIONAL'}</div>
