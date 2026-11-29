@@ -128,7 +128,7 @@ class PaymentResultScreen extends StatelessWidget {
                       final cleanFolio = tx.folio ?? lastResponse?.data?.folio ?? tx.transaccionId;
                       final cleanAuth = tx.autorizacion ?? lastResponse?.data?.autorizacion;
 
-                      ReceiptPdfGenerator.exportTicketPdf(
+                      final savedPath = ReceiptPdfGenerator.exportTicketPdf(
                         nombreServicio: tx.nombreServicio,
                         referencia: tx.referencia,
                         importe: tx.importe,
@@ -143,26 +143,38 @@ class PaymentResultScreen extends StatelessWidget {
                         leyenda: tx.leyenda ?? payment.selectedProduct?.leyendaReclamaciones,
                       );
 
+                      final isDownloaded = savedPath != null && (savedPath.contains('Download') || savedPath.contains('Descargas'));
+                      final mensaje = isDownloaded
+                          ? 'PDF guardado en tu carpeta de Descargas'
+                          : (isRejected
+                              ? 'Comprobante de rechazo descargado en PDF'
+                              : 'Comprobante oficial descargado en PDF');
+
+                      ScaffoldMessenger.of(context).hideCurrentSnackBar();
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Row(
-                            children: const [
-                              Icon(Icons.picture_as_pdf_rounded, color: Colors.white, size: 20),
-                              SizedBox(width: 10),
-                              Text(
-                                'Descargando comprobante oficial en formato PDF...',
-                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13.5),
+                            children: [
+                              const Icon(Icons.picture_as_pdf_rounded, color: Colors.white, size: 20),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  mensaje,
+                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             ],
                           ),
                           backgroundColor: isRejected ? const Color(0xFF7F1D1D) : const Color(0xFF064E3B),
                           behavior: SnackBarBehavior.floating,
-                          elevation: 10,
+                          elevation: 8,
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(12),
                             side: BorderSide(
                               color: isRejected ? const Color(0xFFEF4444) : const Color(0xFF34D399),
-                              width: 1.5,
+                              width: 1.2,
                             ),
                           ),
                         ),

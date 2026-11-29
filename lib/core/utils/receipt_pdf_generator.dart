@@ -7,7 +7,7 @@ import 'pdf_downloader_stub.dart'
 /// Generador de comprobantes de pago en PDF nativo sin dependencias externas
 class ReceiptPdfGenerator {
   /// Genera y descarga el archivo PDF del ticket de pago
-  static void exportTicketPdf({
+  static String? exportTicketPdf({
     required String nombreServicio,
     required String referencia,
     required double importe,
@@ -41,7 +41,7 @@ class ReceiptPdfGenerator {
         : (isRechazada ? 'RECHAZO_$transaccionId' : transaccionId);
     final filename = 'Comprobante_GestoPago_$cleanFolio.pdf';
 
-    downloadPdfFile(pdfBytes, filename);
+    return downloadPdfFile(pdfBytes, filename);
   }
 
   /// Construye los bytes binarios estándar conformes a especificación PDF 1.4

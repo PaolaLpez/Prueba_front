@@ -1,4 +1,4 @@
-/// Stub para plataformas no web
-void downloadPdfFile(List<int> bytes, String filename) {
-  // Stub
+/// Stub para plataformas no soportadas
+String? downloadPdfFile(List<int> bytes, String filename) {
+  return null;
 }
