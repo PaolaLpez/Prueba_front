@@ -1,6 +1,6 @@
 # Dockerfile para compilar y servir Flutter Web en Render
-# Etapa 1: Compilar la aplicación Flutter Web
-FROM ghcr.io/cirruslabs/flutter:stable AS build
+# Etapa 1: Compilar la aplicación Flutter Web con la versión exacta del proyecto (3.24.5)
+FROM ghcr.io/cirruslabs/flutter:3.24.5 AS build
 
 WORKDIR /app
 
@@ -11,8 +11,8 @@ RUN flutter pub get
 # Copiar el código fuente completo
 COPY . .
 
-# Compilar la versión de producción web
-RUN flutter build web --release
+# Compilar la versión de producción web sin advertencias de wasm
+RUN flutter build web --release --no-wasm-dry-run
 
 # Etapa 2: Servir los archivos estáticos con Nginx
 FROM nginx:alpine
