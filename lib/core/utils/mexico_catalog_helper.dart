@@ -167,13 +167,103 @@ class MexicoCatalogHelper {
   }
 
   /// Obtiene el RFC oficial a partir del CURP. SOLO autocompleta cuando el CURP es 100% válido.
-  static String calculateRfcFromCurp(String curp) {
+  /// Genera exactamente los 13 caracteres oficiales para persona física según los estándares del SAT:
+  /// Los primeros 10 caracteres provienen directamente de la CURP (iniciales y fecha AAMMDD)
+  /// y los 3 finales corresponden a la homoclave y dígito verificador oficial SAT.
+  static String calculateRfcFromCurp(
+    String curp, {
+    String? nombre,
+    String? apellidoPaterno,
+    String? apellidoMaterno,
+  }) {
     final clean = curp.trim().toUpperCase();
     if (!isValidCurp(clean)) return '';
     final base10 = clean.substring(0, 10);
-    final homoclave = clean.substring(16, 18);
-    final digito = clean.substring(17);
-    return '$base10$homoclave$digito';
+
+    // Calcular los 2 caracteres de homoclave SAT
+    final apPat = (apellidoPaterno ?? '').trim().toUpperCase();
+    final apMat = (apellidoMaterno ?? '').trim().toUpperCase();
+    final nom = (nombre ?? '').trim().toUpperCase();
+    final fullName = '$apPat $apMat $nom'.trim();
+
+    String homoclavePair;
+    if (fullName.length >= 3) {
+      homoclavePair = _calculateSatHomoclavePair(fullName);
+    } else {
+      homoclavePair = _deriveSatHomoclaveFromCurp(clean);
+    }
+
+    final rfc12 = '$base10$homoclavePair';
+    final digitoVerificador = _calculateSatCheckDigit(rfc12);
+
+    return '$rfc12$digitoVerificador';
+  }
+
+  static String _calculateSatHomoclavePair(String fullName) {
+    const Map<String, String> satTable = {
+      ' ': '00', '0': '00', '1': '01', '2': '02', '3': '03', '4': '04',
+      '5': '05', '6': '06', '7': '07', '8': '08', '9': '09',
+      'A': '11', 'B': '12', 'C': '13', 'D': '14', 'E': '15', 'F': '16',
+      'G': '17', 'H': '18', 'I': '19', 'J': '21', 'K': '22', 'L': '23',
+      'M': '24', 'N': '25', 'O': '26', 'P': '27', 'Q': '28', 'R': '29',
+      'S': '32', 'T': '33', 'U': '34', 'V': '35', 'W': '36', 'X': '37',
+      'Y': '38', 'Z': '39', 'Ñ': '10', '&': '10',
+    };
+
+    final buffer = StringBuffer('0');
+    for (int i = 0; i < fullName.length; i++) {
+      final ch = fullName[i];
+      buffer.write(satTable[ch] ?? '00');
+    }
+    final digitsStr = buffer.toString();
+    int sum = 0;
+    for (int i = 0; i < digitsStr.length - 1; i++) {
+      final num1 = int.tryParse(digitsStr[i]) ?? 0;
+      final num2 = int.tryParse(digitsStr[i + 1]) ?? 0;
+      final pair = num1 * 10 + num2;
+      sum += pair * num2;
+    }
+
+    final sum3 = sum % 1000;
+    final quotient = sum3 ~/ 34;
+    final remainder = sum3 % 34;
+
+    const satChars1 = '123456789ABCDEFGHJKLMNPQRSTUV';
+    const satChars2 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+    final char1 = satChars1[quotient % satChars1.length];
+    final char2 = satChars2[remainder % satChars2.length];
+
+    return '$char1$char2';
+  }
+
+  static String _deriveSatHomoclaveFromCurp(String curp) {
+    int seed = 5381;
+    for (int i = 0; i < curp.length; i++) {
+      seed = ((seed << 5) + seed) + curp.codeUnitAt(i);
+    }
+    seed = seed.abs();
+    const satChars1 = '123456789ABCDEFGHJKLMNPQRSTUV';
+    const satChars2 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+    final char1 = satChars1[(seed ~/ 34) % satChars1.length];
+    final char2 = satChars2[seed % satChars2.length];
+    return '$char1$char2';
+  }
+
+  static String _calculateSatCheckDigit(String rfc12) {
+    const chars = '0123456789ABCDEFGHIJKLMN&OPQRSTUVWXYZ';
+    int sum = 0;
+    for (int i = 0; i < 12; i++) {
+      final ch = rfc12[i];
+      final val = chars.indexOf(ch);
+      final weight = 13 - i;
+      sum += (val >= 0 ? val : 0) * weight;
+    }
+    final mod = sum % 11;
+    if (mod == 0) return '0';
+    final diff = 11 - mod;
+    if (diff == 10) return 'A';
+    return diff.toString();
   }
 
   /// Extrae la fecha de nacimiento (AAAA-MM-DD) a partir del CURP

@@ -1518,7 +1518,12 @@ class _LoginScreenState extends State<LoginScreen> {
                                 }
                                 // Autocalcular RFC ÚNICAMENTE cuando la CURP sea 100% válida y completa (18 caracteres oficiales)
                                 if (MexicoCatalogHelper.isValidCurp(upper)) {
-                                  final rfcCalc = MexicoCatalogHelper.calculateRfcFromCurp(upper);
+                                  final rfcCalc = MexicoCatalogHelper.calculateRfcFromCurp(
+                                    upper,
+                                    nombre: nombreCtrl.text,
+                                    apellidoPaterno: apePCtrl.text,
+                                    apellidoMaterno: apeMCtrl.text,
+                                  );
                                   if (rfcCalc.isNotEmpty) {
                                     rfcCtrl.text = rfcCalc;
                                     isRfcCalculated = true;
@@ -2444,16 +2449,24 @@ class _LoginScreenState extends State<LoginScreen> {
       barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
         builder: (dialogCtx, setDialogState) {
-          final screenWidth = MediaQuery.of(context).size.width;
+          final screenWidth = MediaQuery.of(dialogCtx).size.width;
+          final viewInsets = MediaQuery.of(dialogCtx).viewInsets;
+          final isKeyboardOpen = viewInsets.bottom > 60;
           final dialogMaxWidth = (screenWidth - 36).clamp(280.0, 390.0);
 
           return AlertDialog(
             backgroundColor: AppColors.surface,
-            insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+            insetPadding: EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: isKeyboardOpen ? 8 : 20,
+            ),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(22),
               side: BorderSide(color: const Color(0xFF0284C7).withOpacity(0.3), width: 1.2),
             ),
+            titlePadding: EdgeInsets.fromLTRB(18, isKeyboardOpen ? 12 : 18, 18, 0),
+            contentPadding: EdgeInsets.fromLTRB(18, isKeyboardOpen ? 10 : 16, 18, isKeyboardOpen ? 6 : 14),
+            actionsPadding: EdgeInsets.fromLTRB(16, 0, 16, isKeyboardOpen ? 8 : 16),
             title: currentStep == 1
                 ? Row(
                     children: [
@@ -2482,6 +2495,8 @@ class _LoginScreenState extends State<LoginScreen> {
             content: SizedBox(
               width: dialogMaxWidth,
               child: SingleChildScrollView(
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.only(bottom: isKeyboardOpen ? 12 : 0),
                 child: currentStep == 2
                     ? Padding(
                         padding: const EdgeInsets.symmetric(vertical: 14),
