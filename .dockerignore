@@ -1,0 +1,10 @@
+.git
+.github
+.idea
+.dart_tool
+build
+android
+test
+powershell.bat
+powershell.cmd
+*.log
