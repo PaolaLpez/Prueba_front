@@ -256,6 +256,7 @@ class PaymentProvider extends ChangeNotifier {
           folio: folio,
           autorizacion: authCode,
           isRejected: false,
+          leyenda: _selectedProduct?.leyendaReclamaciones,
         );
       } catch (_) {}
 
@@ -341,6 +342,7 @@ class PaymentProvider extends ChangeNotifier {
           autorizacion: authFinal,
           isRejected: isRejected,
           rejectionReason: rejectionReason,
+          leyenda: _selectedProduct?.leyendaReclamaciones,
         );
       } catch (_) {}
 
@@ -408,6 +410,7 @@ class PaymentProvider extends ChangeNotifier {
           accountNumber: accountNumber,
           isRejected: true,
           rejectionReason: motivoRechazo,
+          leyenda: _selectedProduct?.leyendaReclamaciones,
         );
       } catch (_) {}
 

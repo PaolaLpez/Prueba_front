@@ -233,6 +233,7 @@ class PaymentResultScreen extends StatelessWidget {
                         ticketMap: tx.ticket,
                         isRejected: isRejected,
                         rejectionReason: motivoRechazo,
+                        leyenda: tx.leyenda ?? tx.leyendaReclamaciones,
                       );
 
                       ScaffoldMessenger.of(context).showSnackBar(

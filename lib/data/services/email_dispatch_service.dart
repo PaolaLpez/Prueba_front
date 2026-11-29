@@ -471,10 +471,14 @@ class EmailDispatchService {
     Map<String, dynamic>? ticketMap,
     bool isRejected = false,
     String? rejectionReason,
+    String? leyenda,
   }) async {
     if (toEmail.trim().isEmpty) return false;
 
     final nameClean = toName.trim().isNotEmpty ? toName.trim() : 'Paola López';
+    final String effectiveLeyenda = (leyenda != null && leyenda.trim().isNotEmpty)
+        ? leyenda.trim()
+        : 'Para cualquier duda, aclaración o reclamo sobre su servicio $productName, comuníquese directamente al centro de atención a clientes del proveedor o al soporte oficial de GestoPago al 800-GESTOPAGO.';
 
     // 1. Limpieza y formateo de Folio y Autorización
     String numAuth = isRejected ? 'NO AUTORIZADA' : 'AUTH-${transactionId.replaceAll(RegExp(r'\D'), '').padLeft(6, '0')}';
@@ -655,6 +659,16 @@ Guarda este comprobante como respaldo oficial.
                 </tr>
               </table>
 
+              <!-- Cuadro Oficial de Atención y Reclamaciones GestoPago -->
+              <div style="background:#1e1b2e; border:1px solid ${isRejected ? '#b91c1c' : '#7c3aed'}; border-radius:12px; padding:14px 16px; margin:16px 0; font-size:12px; line-height:1.5;">
+                <div style="color:${isRejected ? '#fca5a5' : '#c084fc'}; font-weight:800; font-size:12.5px; margin-bottom:6px; letter-spacing:0.5px;">
+                  🎧 ${isRejected ? 'ATENCIÓN Y RECLAMACIONES POR RECHAZO' : 'ATENCIÓN Y RECLAMACIONES GESTOPAGO'}
+                </div>
+                <div style="color:#f1f5f9; font-size:12px;">
+                  $effectiveLeyenda
+                </div>
+              </div>
+
               <!-- Tirilla Digital de Respaldo -->
               <div style="background:#0f172a; border:1px dashed #334155; border-radius:10px; padding:14px 16px; margin:20px 0 10px; font-family:'Courier New', monospace; font-size:11.5px; color:#94a3b8; line-height:1.5;">
                 <div style="text-align:center; color:${isRejected ? '#ef4444' : '#38bdf8'}; font-weight:700; margin-bottom:6px;">--- TIRILLA DIGITAL AUTÓNOMA ---</div>
@@ -662,6 +676,9 @@ Guarda este comprobante como respaldo oficial.
                 <div>AUTORIZACIÓN: $numAuth</div>
                 <div>FOLIO:        $numVerif</div>
                 <div>OPERACIÓN:    ${isRejected ? 'RECHAZADA POR PROVEEDOR GESTOPAGO' : 'APROBADA POR RED TRANSACCIONAL'}</div>
+                <div style="margin-top:6px; padding-top:6px; border-top:1px dashed #334155; font-size:11px; color:#94a3b8;">
+                  RECLAMACIONES: $effectiveLeyenda
+                </div>
                 <div style="text-align:center; margin-top:6px; color:#64748b;">**********************************</div>
               </div>
 
