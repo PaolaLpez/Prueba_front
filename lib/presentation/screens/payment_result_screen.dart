@@ -287,19 +287,6 @@ class PaymentResultScreen extends StatelessWidget {
                         );
                       }
                     },
-                          backgroundColor: isRejected ? const Color(0xFF7F1D1D) : const Color(0xFF064E3B),
-                          behavior: SnackBarBehavior.floating,
-                          elevation: 10,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            side: BorderSide(
-                              color: isRejected ? const Color(0xFFEF4444) : const Color(0xFF34D399),
-                              width: 1.5,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
                     style: OutlinedButton.styleFrom(
                       foregroundColor: isRejected ? const Color(0xFFF87171) : const Color(0xFF38BDF8),
                       side: BorderSide(color: (isRejected ? const Color(0xFFEF4444) : const Color(0xFF38BDF8)).withOpacity(0.5)),
