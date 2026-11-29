@@ -11,8 +11,8 @@ RUN flutter pub get
 # Copiar el código fuente completo
 COPY . .
 
-# Compilar la versión de producción web sin advertencias de wasm
-RUN flutter build web --release --no-wasm-dry-run
+# Compilar la versión de producción web
+RUN flutter build web --release
 
 # Etapa 2: Servir los archivos estáticos con Nginx
 FROM nginx:alpine
