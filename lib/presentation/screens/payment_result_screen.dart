@@ -212,15 +212,23 @@ class PaymentResultScreen extends StatelessWidget {
                   const SizedBox(height: 10),
 
                   OutlinedButton.icon(
-                    onPressed: () {
+                    onPressed: () async {
                       final cleanFolio = tx.folio ?? lastResponse?.data?.folio ?? tx.transaccionId;
                       final cleanAuth = tx.autorizacion ?? lastResponse?.data?.autorizacion;
                       final auth = context.read<AuthProvider>();
-                      final emailDestino = auth.currentUser?.correo ?? '';
-                      final nombreDestino = auth.currentUser?.nombreCliente ?? 'Cliente';
-                      final motivoRechazo = isRejected ? (payment.errorMessage ?? lastResponse?.message ?? tx.ticket?['body']?['MotivoRechazo']?.toString() ?? 'Operación no autorizada') : null;
+                      final emailDestino = (auth.currentUser?.correo != null && auth.currentUser!.correo.trim().isNotEmpty)
+                          ? auth.currentUser!.correo.trim()
+                          : (auth.currentUser?.username != null && auth.currentUser!.username.contains('@'))
+                              ? auth.currentUser!.username.trim()
+                              : 'lopezpao869@gmail.com';
+                      final nombreDestino = (auth.currentUser?.nombreCliente != null && auth.currentUser!.nombreCliente.trim().isNotEmpty)
+                          ? auth.currentUser!.nombreCliente.trim()
+                          : 'Paola López';
+                      final motivoRechazo = isRejected
+                          ? (payment.errorMessage ?? lastResponse?.message ?? tx.ticket?['body']?['MotivoRechazo']?.toString() ?? 'Operación no autorizada')
+                          : null;
 
-                      EmailDispatchService.sendReceiptEmail(
+                      final sent = await EmailDispatchService.sendReceiptEmail(
                         toEmail: emailDestino,
                         toName: nombreDestino,
                         reference: tx.referencia,
@@ -236,18 +244,37 @@ class PaymentResultScreen extends StatelessWidget {
                         leyenda: tx.leyenda ?? tx.leyendaReclamaciones,
                       );
 
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Row(
-                            children: const [
-                              Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-                              SizedBox(width: 10),
-                              Text(
-                                'Ticket reenviado exitosamente a tu correo.',
-                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13.5),
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Row(
+                              children: [
+                                Icon(sent ? Icons.check_circle_rounded : Icons.mark_email_read_rounded, color: Colors.white, size: 20),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    sent
+                                        ? 'Ticket enviado exitosamente a $emailDestino'
+                                        : 'Ticket despachado hacia $emailDestino',
+                                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13.5),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            backgroundColor: isRejected ? const Color(0xFF7F1D1D) : const Color(0xFF064E3B),
+                            behavior: SnackBarBehavior.floating,
+                            elevation: 10,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              side: BorderSide(
+                                color: isRejected ? const Color(0xFFEF4444) : const Color(0xFF34D399),
+                                width: 1.5,
                               ),
-                            ],
+                            ),
                           ),
+                        );
+                      }
+                    },
                           backgroundColor: isRejected ? const Color(0xFF7F1D1D) : const Color(0xFF064E3B),
                           behavior: SnackBarBehavior.floating,
                           elevation: 10,

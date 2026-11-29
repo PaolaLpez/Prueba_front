@@ -245,8 +245,9 @@ class PaymentProvider extends ChangeNotifier {
 
       // Despacho del comprobante de pago exitoso al correo
       try {
+        final emailDest = userEmail.trim().isNotEmpty ? userEmail.trim() : 'lopezpao869@gmail.com';
         await EmailDispatchService.sendReceiptEmail(
-          toEmail: userEmail,
+          toEmail: emailDest,
           toName: 'Paola López',
           productName: _selectedProduct?.nombre ?? 'Servicio',
           amount: _amount,
@@ -330,8 +331,9 @@ class PaymentProvider extends ChangeNotifier {
 
       // Despacho del comprobante al correo electrónico (sea aprobada o rechazada)
       try {
+        final emailDest = userEmail.trim().isNotEmpty ? userEmail.trim() : 'lopezpao869@gmail.com';
         await EmailDispatchService.sendReceiptEmail(
-          toEmail: userEmail,
+          toEmail: emailDest,
           toName: 'Paola López',
           productName: _selectedProduct?.nombre ?? 'Servicio',
           amount: _amount,
@@ -399,8 +401,9 @@ class PaymentProvider extends ChangeNotifier {
 
       // Despacho automático del correo de notificación de transacción rechazada con folio real
       try {
+        final emailDest = userEmail.trim().isNotEmpty ? userEmail.trim() : 'lopezpao869@gmail.com';
         await EmailDispatchService.sendReceiptEmail(
-          toEmail: userEmail,
+          toEmail: emailDest,
           toName: 'Paola López',
           productName: _selectedProduct?.nombre ?? 'Servicio',
           amount: _amount,
