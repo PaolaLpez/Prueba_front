@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
@@ -8,6 +9,7 @@ import '../../data/models/client_profile_model.dart';
 import '../../data/services/email_dispatch_service.dart';
 import '../../data/services/storage_service.dart';
 import '../../providers/auth_provider.dart';
+import '../widgets/google_authenticator_modal.dart';
 import '../widgets/responsive_layout.dart';
 import 'login_screen.dart';
 
@@ -250,9 +252,10 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
     );
 
     final otpCtrl = TextEditingController();
+    final gaCtrl = TextEditingController();
     final newPassCtrl = TextEditingController();
     final confirmPassCtrl = TextEditingController();
-    int currentStep = 1; // 1: Código de correo, 2: Token Cifrado en lectura, 3: Identidad confirmada, 4: Nueva contraseña
+    int currentStep = 1; // 1: Código de correo, 10: Google Authenticator (Web), 2: Token Cifrado en lectura, 3: Identidad confirmada, 4: Nueva contraseña
     int scannedDigits = 0;
     bool obscureNewPass = true;
     bool obscureConfirmPass = true;
@@ -268,6 +271,42 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
           final screenWidth = MediaQuery.of(context).size.width;
           final dialogMaxWidth = (screenWidth - 36).clamp(280.0, 390.0);
 
+          Future<void> proceedToTokenAndPasswordForm() async {
+            setDialogState(() {
+              currentStep = 2;
+              scannedDigits = 1;
+              modalError = null;
+            });
+
+            // Animar lectura de los 6 dígitos cifrados progresivamente
+            for (int i = 2; i <= 6; i++) {
+              await Future.delayed(const Duration(milliseconds: 220));
+              if (dialogCtx.mounted) {
+                setDialogState(() {
+                  scannedDigits = i;
+                });
+              }
+            }
+
+            await Future.delayed(const Duration(milliseconds: 350));
+
+            // Paso 3: Identidad confirmada
+            if (dialogCtx.mounted) {
+              setDialogState(() {
+                currentStep = 3;
+              });
+            }
+
+            await Future.delayed(const Duration(milliseconds: 800));
+
+            // Paso 4: Pasar al formulario de nueva contraseña
+            if (dialogCtx.mounted) {
+              setDialogState(() {
+                currentStep = 4;
+              });
+            }
+          }
+
           return AlertDialog(
             backgroundColor: const Color(0xFF10192A),
             insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
@@ -275,7 +314,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
               borderRadius: BorderRadius.circular(22),
               side: BorderSide(color: const Color(0xFF0284C7).withOpacity(0.3), width: 1.2),
             ),
-            title: (currentStep == 1 || currentStep == 4)
+            title: (currentStep == 1 || currentStep == 10 || currentStep == 4)
                 ? Row(
                     children: [
                       Container(
@@ -285,7 +324,9 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Icon(
-                          currentStep == 4 ? Icons.lock_open_rounded : Icons.lock_reset_rounded,
+                          currentStep == 4
+                              ? Icons.lock_open_rounded
+                              : (currentStep == 10 ? Icons.qr_code_scanner_rounded : Icons.lock_reset_rounded),
                           color: currentStep == 4 ? const Color(0xFF34D399) : const Color(0xFF38BDF8),
                           size: 20,
                         ),
@@ -296,11 +337,15 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              currentStep == 4 ? 'Definir Nueva Contraseña' : 'Confirmación 2FA requerida',
+                              currentStep == 4
+                                  ? 'Definir Nueva Contraseña'
+                                  : (currentStep == 10 ? 'Google Authenticator (Web)' : 'Confirmación 2FA requerida'),
                               style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: Colors.white),
                             ),
                             Text(
-                              currentStep == 4 ? 'Paso 3/3 • Seguridad de Acceso' : 'Paso 1/3 • Código enviado por Correo',
+                              currentStep == 4
+                                  ? 'Paso 3/3 • Seguridad de Acceso'
+                                  : (currentStep == 10 ? 'Verificación TOTP Adicional' : 'Paso 1/3 • Código enviado por Correo'),
                               style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
                             ),
                           ],
@@ -436,6 +481,11 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
                             ),
                           ),
                         ],
+                      ),
+                    ] else if (currentStep == 10) ...[
+                      GoogleAuthenticatorVerifyStep(
+                        email: email,
+                        controller: gaCtrl,
                       ),
                     ] else if (currentStep == 2) ...[
                       Padding(
@@ -760,40 +810,15 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
                             return;
                           }
 
-                          // Paso 1 completado con éxito -> Iniciar animación de Token Cifrado
-                          setDialogState(() {
-                            currentStep = 2;
-                            scannedDigits = 1;
-                            modalError = null;
-                          });
-
-                          // Animar lectura de los 6 dígitos cifrados progresivamente
-                          for (int i = 2; i <= 6; i++) {
-                            await Future.delayed(const Duration(milliseconds: 220));
-                            if (dialogCtx.mounted) {
-                              setDialogState(() {
-                                scannedDigits = i;
-                              });
-                            }
-                          }
-
-                          await Future.delayed(const Duration(milliseconds: 350));
-
-                          // Paso 3: Identidad confirmada
-                          if (dialogCtx.mounted) {
+                          if (kIsWeb) {
                             setDialogState(() {
-                              currentStep = 3;
+                              currentStep = 10;
+                              modalError = null;
                             });
+                            return;
                           }
 
-                          await Future.delayed(const Duration(milliseconds: 800));
-
-                          // Paso 4: Pasar al formulario de nueva contraseña
-                          if (dialogCtx.mounted) {
-                            setDialogState(() {
-                              currentStep = 4;
-                            });
-                          }
+                          await proceedToTokenAndPasswordForm();
                         },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF0284C7),
@@ -802,6 +827,27 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
                         ),
                         icon: const Icon(Icons.arrow_forward_rounded, size: 16),
                         label: const Text('Verificar y Continuar'),
+                      )
+                    else if (currentStep == 10)
+                      ElevatedButton.icon(
+                        onPressed: () async {
+                          final gaOk = await GoogleAuthenticatorVerifyStep.verifyAndLink(
+                            email,
+                            gaCtrl.text,
+                          );
+                          if (!gaOk) {
+                            setDialogState(() => modalError = 'Código de Google Authenticator incorrecto. Verifica los 6 dígitos actuales de tu app.');
+                            return;
+                          }
+                          await proceedToTokenAndPasswordForm();
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF0284C7),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        icon: const Icon(Icons.verified_user_rounded, size: 16),
+                        label: const Text('Validar Authenticator'),
                       )
                     else if (currentStep == 4)
                       ElevatedButton.icon(
@@ -1767,6 +1813,66 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
                   ],
                 ),
               ),
+              if (kIsWeb) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0F1A2C),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFF38BDF8).withOpacity(0.35), width: 1.2),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(9),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0284C7).withOpacity(0.18),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(Icons.qr_code_2_rounded, color: Color(0xFF38BDF8), size: 22),
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Google Authenticator (Web)',
+                              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Colors.white),
+                            ),
+                            SizedBox(height: 2),
+                            Text(
+                              'Vincula tu código QR para acceso, contraseña y pagos web',
+                              style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      ElevatedButton.icon(
+                        onPressed: () {
+                          final auth = context.read<AuthProvider>();
+                          final email = _correoController.text.trim().isNotEmpty
+                              ? _correoController.text.trim()
+                              : (auth.currentUser?.correo ?? 'lopezpao869@gmail.com');
+                          showGoogleAuthenticatorSetupDialog(context, email: email);
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF0284C7),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        icon: const Icon(Icons.qr_code_scanner_rounded, size: 16),
+                        label: const Text(
+                          'Ver QR',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 20),
 
               // Botón Guardar Cambios con Degradado y Sombra Suave

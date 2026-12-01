@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
@@ -14,6 +15,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/history_provider.dart';
 import '../widgets/custom_text_field.dart';
 import '../widgets/digital_ticket_widget.dart';
+import '../widgets/google_authenticator_modal.dart';
 import '../widgets/responsive_layout.dart';
 
 class AdminUsersScreen extends StatefulWidget {
@@ -987,7 +989,9 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     required String adminName,
   }) {
     final otpController = TextEditingController();
+    final gaController = TextEditingController();
     String currentExpectedOtp = expectedOtp;
+    int currentStep = 1; // 1: Código de correo, 10: Google Authenticator (Web)
     String? localError;
     bool isProcessing = false;
 
@@ -998,6 +1002,123 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
         builder: (ctx, setDialogState) {
           final auth = context.read<AuthProvider>();
           final userAccount = user.numeroCuenta ?? '5730094736';
+
+          Future<void> executeAdminTransfer() async {
+            setDialogState(() {
+              isProcessing = true;
+              localError = null;
+            });
+
+            // 1. Ejecutar transferencia bancaria en el backend/estado
+            final result = await auth.transferFunds(
+              toAccount: userAccount,
+              amount: amount,
+              concept: concept,
+            );
+
+            if (result != null) {
+              final newBal = (user.saldoDisponible ?? 0.0) + amount;
+              final folio = result['folio']?.toString() ?? 'TRX-${DateTime.now().millisecondsSinceEpoch}';
+              final adminId = auth.currentUser?.clienteId ?? 99;
+              final adminAccount = auth.currentAccount?.numeroCuenta ?? '9999000001';
+
+              // 2. Registrar la transferencia en el historial de transacciones del Administrador
+              final adminTx = TransactionRecordModel(
+                id: 'TRX-${DateTime.now().millisecondsSinceEpoch}',
+                transaccionId: 'TRX-${DateTime.now().millisecondsSinceEpoch}',
+                trace: 'GP-DISP-${DateTime.now().millisecondsSinceEpoch % 100000}',
+                nombreServicio: 'Transferencia a ${user.nombreCompleto}',
+                logoUrl: '',
+                fechaOperacion: DateTime.now(),
+                referencia: userAccount,
+                importe: amount,
+                numeroCuenta: adminAccount,
+                estado: 'EXITOSA',
+                telefono: user.telefonoMovil,
+                clienteId: adminId,
+                folio: folio,
+                autorizacion: 'AUT-${(DateTime.now().millisecondsSinceEpoch % 900000) + 100000}',
+                ticket: {
+                  'header': {
+                    'Tipo': 'DISPERSIÓN / TRANSFERENCIA ADMINISTRATIVA',
+                    'Emisor': adminName,
+                    'Fecha': DateTime.now().toIso8601String(),
+                  },
+                  'body': {
+                    'Beneficiario': user.nombreCompleto,
+                    'Cuenta Destino': userAccount,
+                    'Monto Transferido': Formatters.formatCurrency(amount),
+                    'Concepto': concept,
+                    'Folio': folio,
+                    'Estado': 'EXITOSA / DISPERSADA',
+                  }
+                },
+              );
+              final storage = StorageService();
+              await storage.saveTransaction(adminTx);
+
+              // 3. Registrar también la transferencia recibida para el usuario beneficiario
+              final userTx = TransactionRecordModel(
+                id: 'TRX-REC-${DateTime.now().millisecondsSinceEpoch}',
+                transaccionId: 'TRX-REC-${DateTime.now().millisecondsSinceEpoch}',
+                trace: 'GP-REC-${DateTime.now().millisecondsSinceEpoch % 100000}',
+                nombreServicio: 'Transferencia Recibida (Admin)',
+                logoUrl: '',
+                fechaOperacion: DateTime.now(),
+                referencia: concept,
+                importe: amount,
+                numeroCuenta: userAccount,
+                estado: 'EXITOSA',
+                telefono: user.telefonoMovil,
+                clienteId: user.id,
+                folio: folio,
+                autorizacion: 'AUT-${(DateTime.now().millisecondsSinceEpoch % 900000) + 100000}',
+                ticket: {
+                  'header': {
+                    'Tipo': 'TRANSFERENCIA RECIBIDA',
+                    'Emisor': adminName,
+                    'Fecha': DateTime.now().toIso8601String(),
+                  },
+                  'body': {
+                    'Cuenta': userAccount,
+                    'Monto': Formatters.formatCurrency(amount),
+                    'Concepto': concept,
+                    'Folio': folio,
+                    'Estado': 'ACREDITADA',
+                  }
+                },
+              );
+              await storage.saveTransaction(userTx);
+
+              // Reflejar de inmediato en HistoryProvider con aislamiento estricto de roles
+              if (mounted) {
+                final auth = context.read<AuthProvider>();
+                context.read<HistoryProvider>().addTransactionLocally(adminTx, currentIsAdmin: auth.isAdmin);
+                context.read<HistoryProvider>().addTransactionLocally(userTx, currentIsAdmin: auth.isAdmin);
+              }
+
+              // 4. Despachar correo de notificación al beneficiario
+              await EmailDispatchService.sendTransferReceivedEmail(
+                toEmail: user.correo,
+                toName: user.nombreCompleto,
+                fromName: adminName,
+                amount: amount,
+                toAccount: userAccount,
+                newBalance: newBal,
+                concept: concept,
+              );
+
+              if (dialogCtx.mounted) {
+                Navigator.pop(dialogCtx);
+                _showTransferSuccessDialog(user, amount, result);
+              }
+            } else {
+              setDialogState(() {
+                isProcessing = false;
+                localError = auth.errorMessage ?? 'Error al procesar la transferencia.';
+              });
+            }
+          }
 
           return AlertDialog(
             backgroundColor: const Color(0xFF0F1E36),
@@ -1013,13 +1134,17 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                     color: AppColors.primary.withOpacity(0.2),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.mark_email_read_rounded, color: AppColors.primaryLight, size: 24),
+                  child: Icon(
+                    currentStep == 10 ? Icons.qr_code_scanner_rounded : Icons.mark_email_read_rounded,
+                    color: AppColors.primaryLight,
+                    size: 24,
+                  ),
                 ),
                 const SizedBox(width: 12),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Confirmación 2FA Transferencia',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.white),
+                    currentStep == 10 ? 'Google Authenticator (Web)' : 'Confirmación 2FA Transferencia',
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.white),
                   ),
                 ),
               ],
@@ -1027,7 +1152,13 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
             content: SizedBox(
               width: 380,
               child: SingleChildScrollView(
-                child: Column(
+                child: currentStep == 10
+                    ? GoogleAuthenticatorVerifyStep(
+                        email: adminEmail,
+                        controller: gaController,
+                        errorText: localError,
+                      )
+                    : Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -1150,125 +1281,32 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                 onPressed: isProcessing
                     ? null
                     : () async {
-                        final entered = otpController.text.trim();
-                        if (entered != currentExpectedOtp) {
-                          setDialogState(() => localError = 'Código de autorización incorrecto. Por favor verifica tu correo.');
-                          return;
-                        }
-
-                        setDialogState(() {
-                          isProcessing = true;
-                          localError = null;
-                        });
-
-                        // 1. Ejecutar transferencia bancaria en el backend/estado
-                        final result = await auth.transferFunds(
-                          toAccount: userAccount,
-                          amount: amount,
-                          concept: concept,
-                        );
-
-                        if (result != null) {
-                          final newBal = (user.saldoDisponible ?? 0.0) + amount;
-                          final folio = result['folio']?.toString() ?? 'TRX-${DateTime.now().millisecondsSinceEpoch}';
-                          final adminId = auth.currentUser?.clienteId ?? 99;
-                          final adminAccount = auth.currentAccount?.numeroCuenta ?? '9999000001';
-
-                          // 2. Registrar la transferencia en el historial de transacciones del Administrador
-                          final adminTx = TransactionRecordModel(
-                            id: 'TRX-${DateTime.now().millisecondsSinceEpoch}',
-                            transaccionId: 'TRX-${DateTime.now().millisecondsSinceEpoch}',
-                            trace: 'GP-DISP-${DateTime.now().millisecondsSinceEpoch % 100000}',
-                            nombreServicio: 'Transferencia a ${user.nombreCompleto}',
-                            logoUrl: '',
-                            fechaOperacion: DateTime.now(),
-                            referencia: userAccount,
-                            importe: amount,
-                            numeroCuenta: adminAccount,
-                            estado: 'EXITOSA',
-                            telefono: user.telefonoMovil,
-                            clienteId: adminId,
-                            folio: folio,
-                            autorizacion: 'AUT-${(DateTime.now().millisecondsSinceEpoch % 900000) + 100000}',
-                            ticket: {
-                              'header': {
-                                'Tipo': 'DISPERSIÓN / TRANSFERENCIA ADMINISTRATIVA',
-                                'Emisor': adminName,
-                                'Fecha': DateTime.now().toIso8601String(),
-                              },
-                              'body': {
-                                'Beneficiario': user.nombreCompleto,
-                                'Cuenta Destino': userAccount,
-                                'Monto Transferido': Formatters.formatCurrency(amount),
-                                'Concepto': concept,
-                                'Folio': folio,
-                                'Estado': 'EXITOSA / DISPERSADA',
-                              }
-                            },
-                          );
-                          final storage = StorageService();
-                          await storage.saveTransaction(adminTx);
-
-                          // 3. Registrar también la transferencia recibida para el usuario beneficiario
-                          final userTx = TransactionRecordModel(
-                            id: 'TRX-REC-${DateTime.now().millisecondsSinceEpoch}',
-                            transaccionId: 'TRX-REC-${DateTime.now().millisecondsSinceEpoch}',
-                            trace: 'GP-REC-${DateTime.now().millisecondsSinceEpoch % 100000}',
-                            nombreServicio: 'Transferencia Recibida (Admin)',
-                            logoUrl: '',
-                            fechaOperacion: DateTime.now(),
-                            referencia: concept,
-                            importe: amount,
-                            numeroCuenta: userAccount,
-                            estado: 'EXITOSA',
-                            telefono: user.telefonoMovil,
-                            clienteId: user.id,
-                            folio: folio,
-                            autorizacion: 'AUT-${(DateTime.now().millisecondsSinceEpoch % 900000) + 100000}',
-                            ticket: {
-                              'header': {
-                                'Tipo': 'TRANSFERENCIA RECIBIDA',
-                                'Emisor': adminName,
-                                'Fecha': DateTime.now().toIso8601String(),
-                              },
-                              'body': {
-                                'Cuenta': userAccount,
-                                'Monto': Formatters.formatCurrency(amount),
-                                'Concepto': concept,
-                                'Folio': folio,
-                                'Estado': 'ACREDITADA',
-                              }
-                            },
-                          );
-                          await storage.saveTransaction(userTx);
-
-                          // Reflejar de inmediato en HistoryProvider con aislamiento estricto de roles
-                          if (mounted) {
-                            final auth = context.read<AuthProvider>();
-                            context.read<HistoryProvider>().addTransactionLocally(adminTx, currentIsAdmin: auth.isAdmin);
-                            context.read<HistoryProvider>().addTransactionLocally(userTx, currentIsAdmin: auth.isAdmin);
+                        if (currentStep == 1) {
+                          final entered = otpController.text.trim();
+                          if (entered != currentExpectedOtp) {
+                            setDialogState(() => localError = 'Código de autorización incorrecto. Por favor verifica tu correo.');
+                            return;
                           }
 
-                          // 4. Despachar correo de notificación al beneficiario
-                          await EmailDispatchService.sendTransferReceivedEmail(
-                            toEmail: user.correo,
-                            toName: user.nombreCompleto,
-                            fromName: adminName,
-                            amount: amount,
-                            toAccount: userAccount,
-                            newBalance: newBal,
-                            concept: concept,
-                          );
-
-                          if (dialogCtx.mounted) {
-                            Navigator.pop(dialogCtx);
-                            _showTransferSuccessDialog(user, amount, result);
+                          if (kIsWeb) {
+                            setDialogState(() {
+                              currentStep = 10;
+                              localError = null;
+                            });
+                            return;
                           }
-                        } else {
-                          setDialogState(() {
-                            isProcessing = false;
-                            localError = auth.errorMessage ?? 'Error al procesar la transferencia.';
-                          });
+
+                          await executeAdminTransfer();
+                        } else if (currentStep == 10) {
+                          final gaOk = await GoogleAuthenticatorVerifyStep.verifyAndLink(
+                            adminEmail,
+                            gaController.text,
+                          );
+                          if (!gaOk) {
+                            setDialogState(() => localError = 'Código de Google Authenticator incorrecto. Verifica los 6 dígitos actuales de tu app.');
+                            return;
+                          }
+                          await executeAdminTransfer();
                         }
                       },
                 style: ElevatedButton.styleFrom(
@@ -1278,7 +1316,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                 ),
                 child: isProcessing
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : const Text('Validar y Transferir'),
+                    : Text(currentStep == 10 ? 'Validar Authenticator y Transferir' : 'Validar y Transferir'),
               ),
             ],
           );

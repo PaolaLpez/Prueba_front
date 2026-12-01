@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
@@ -7,6 +8,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/history_provider.dart';
 import '../../providers/payment_provider.dart';
 import '../widgets/custom_text_field.dart';
+import '../widgets/google_authenticator_modal.dart';
 import '../widgets/provider_logo_widget.dart';
 import '../widgets/responsive_layout.dart';
 import 'payment_result_screen.dart';
@@ -20,10 +22,12 @@ class PaymentConfirmationScreen extends StatefulWidget {
 
 class _PaymentConfirmationScreenState extends State<PaymentConfirmationScreen> {
   final _otpController = TextEditingController();
+  final _gaController = TextEditingController();
 
   @override
   void dispose() {
     _otpController.dispose();
+    _gaController.dispose();
     super.dispose();
   }
 
@@ -52,7 +56,8 @@ class _PaymentConfirmationScreenState extends State<PaymentConfirmationScreen> {
   /// Diálogo modal interactivo para ingresar el código 2FA y lectura animada del Token Móvil Cifrado
   void _showOtpModal(BuildContext parentContext) {
     _otpController.clear();
-    int currentStep = 1; // 1: Código de correo, 2: Leyendo Token Digital Móvil Cifrado, 3: Confirmado y procesando
+    _gaController.clear();
+    int currentStep = 1; // 1: Código de correo, 10: Google Authenticator (Web), 2: Leyendo Token Digital Móvil Cifrado, 3: Confirmado y procesando
     int scannedDigits = 0;
     String? localError;
 
@@ -66,7 +71,96 @@ class _PaymentConfirmationScreenState extends State<PaymentConfirmationScreen> {
             final payment = context.read<PaymentProvider>();
             final email = auth.currentUser?.correo ?? 'lopezpao869@gmail.com';
             final screenWidth = MediaQuery.of(parentContext).size.width;
-            final dialogMaxWidth = (screenWidth - 36).clamp(280.0, 370.0);
+            final dialogMaxWidth = (screenWidth - 36).clamp(280.0, 390.0);
+
+            Future<void> proceedToTokenAndPay() async {
+              final code = _otpController.text.trim();
+              setModalState(() {
+                currentStep = 2;
+                scannedDigits = 1;
+                localError = null;
+              });
+
+              // Animar lectura de los 6 dígitos cifrados
+              for (int i = 2; i <= 6; i++) {
+                await Future.delayed(const Duration(milliseconds: 200));
+                if (dialogCtx.mounted) {
+                  setModalState(() {
+                    scannedDigits = i;
+                  });
+                }
+              }
+
+              final user = auth.currentUser;
+              final account = auth.currentAccount;
+
+              final result = await payment.confirmPaymentWithOtp(
+                otpCode: code,
+                userEmail: user?.correo ?? 'lopezpao869@gmail.com',
+                accountNumber: account?.numeroCuenta ?? '5730094736',
+                clienteId: user?.clienteId ?? 3,
+                token: user?.token,
+              );
+
+              // Caso 1: Código OTP de correo incorrecto
+              if (result == PaymentConfirmationResult.invalidOtp) {
+                if (dialogCtx.mounted) {
+                  setModalState(() {
+                    currentStep = 1;
+                    scannedDigits = 0;
+                    localError = payment.errorMessage ?? 'Código de autorización incorrecto. Por favor verifica tu correo.';
+                  });
+                }
+                return;
+              }
+
+              // Paso 3: Confirmación exitosa del 2FA
+              if (dialogCtx.mounted) {
+                setModalState(() {
+                  currentStep = 3;
+                });
+              }
+
+              await Future.delayed(const Duration(milliseconds: 800));
+
+              // Caso 2: GestoPago rechazó la operación
+              if (result == PaymentConfirmationResult.rejected) {
+                if (dialogCtx.mounted) {
+                  Navigator.pop(dialogCtx);
+                }
+
+                await auth.refreshAccountBalance();
+
+                if (payment.confirmedTransaction != null && parentContext.mounted) {
+                  parentContext.read<HistoryProvider>().addTransactionLocally(payment.confirmedTransaction!);
+                }
+
+                if (parentContext.mounted) {
+                  Navigator.pushReplacement(
+                    parentContext,
+                    MaterialPageRoute(builder: (_) => const PaymentResultScreen()),
+                  );
+                }
+                return;
+              }
+
+              // Caso 3: Pago aprobado
+              auth.deductBalance(payment.amount);
+              if (payment.confirmedTransaction != null && parentContext.mounted) {
+                parentContext.read<HistoryProvider>().addTransactionLocally(payment.confirmedTransaction!);
+              }
+
+              if (dialogCtx.mounted) {
+                Navigator.pop(dialogCtx);
+              }
+
+              if (parentContext.mounted) {
+                Navigator.pushReplacement(
+                  parentContext,
+                  MaterialPageRoute(builder: (_) => const PaymentResultScreen()),
+                );
+              }
+            }
 
             return AlertDialog(
               backgroundColor: AppColors.surface,
@@ -97,7 +191,27 @@ class _PaymentConfirmationScreenState extends State<PaymentConfirmationScreen> {
                         ),
                       ],
                     )
-                  : null,
+                  : currentStep == 10
+                      ? Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(7),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF0284C7).withOpacity(0.18),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(Icons.qr_code_scanner_rounded, color: Color(0xFF38BDF8), size: 22),
+                            ),
+                            const SizedBox(width: 10),
+                            const Expanded(
+                              child: Text(
+                                'Google Authenticator (Web)',
+                                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                              ),
+                            ),
+                          ],
+                        )
+                      : null,
               content: ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: dialogMaxWidth),
                 child: SingleChildScrollView(
@@ -173,7 +287,13 @@ class _PaymentConfirmationScreenState extends State<PaymentConfirmationScreen> {
                             ),
                           ],
                         )
-                      : currentStep == 2
+                      : currentStep == 10
+                          ? GoogleAuthenticatorVerifyStep(
+                              email: email,
+                              controller: _gaController,
+                              errorText: localError,
+                            )
+                          : currentStep == 2
                           ? Padding(
                               padding: const EdgeInsets.symmetric(vertical: 14),
                               child: Column(
@@ -401,7 +521,7 @@ class _PaymentConfirmationScreenState extends State<PaymentConfirmationScreen> {
                             ),
                 ),
               ),
-              actions: currentStep != 1
+              actions: (currentStep != 1 && currentStep != 10)
                   ? []
                   : [
                       Row(
@@ -426,103 +546,43 @@ class _PaymentConfirmationScreenState extends State<PaymentConfirmationScreen> {
                               onPressed: payment.isProcessing
                                   ? null
                                   : () async {
-                                      final code = _otpController.text.trim();
-                                      if (code.length != 6) {
-                                        setModalState(() {
-                                          localError = 'Ingresa los 6 dígitos del código de autorización.';
-                                        });
-                                        return;
-                                      }
-
-                                      // Paso 1 validado: iniciar lectura progresiva del Token Móvil Cifrado
-                                      setModalState(() {
-                                        currentStep = 2;
-                                        scannedDigits = 1;
-                                        localError = null;
-                                      });
-
-                                      // Animar lectura de los 6 dígitos cifrados
-                                      for (int i = 2; i <= 6; i++) {
-                                        await Future.delayed(const Duration(milliseconds: 200));
-                                        if (dialogCtx.mounted) {
+                                      if (currentStep == 1) {
+                                        final code = _otpController.text.trim();
+                                        if (code.length != 6) {
                                           setModalState(() {
-                                            scannedDigits = i;
+                                            localError = 'Ingresa los 6 dígitos del código de autorización.';
                                           });
+                                          return;
                                         }
-                                      }
 
-                                      final user = auth.currentUser;
-                                      final account = auth.currentAccount;
-
-                                      final result = await payment.confirmPaymentWithOtp(
-                                        otpCode: code,
-                                        userEmail: user?.correo ?? 'lopezpao869@gmail.com',
-                                        accountNumber: account?.numeroCuenta ?? '5730094736',
-                                        clienteId: user?.clienteId ?? 3,
-                                        token: user?.token,
-                                      );
-
-                                      // Caso 1: Código OTP de correo incorrecto
-                                      if (result == PaymentConfirmationResult.invalidOtp) {
-                                        if (dialogCtx.mounted) {
+                                        if (kIsWeb) {
                                           setModalState(() {
-                                            currentStep = 1;
-                                            scannedDigits = 0;
-                                            localError = payment.errorMessage ?? 'Código de autorización incorrecto. Por favor verifica tu correo.';
+                                            currentStep = 10;
+                                            localError = null;
                                           });
-                                        }
-                                        return;
-                                      }
-
-                                      // Paso 3: Confirmación exitosa del 2FA
-                                      if (dialogCtx.mounted) {
-                                        setModalState(() {
-                                          currentStep = 3;
-                                        });
-                                      }
-
-                                      await Future.delayed(const Duration(milliseconds: 800));
-
-                                      // Caso 2: GestoPago rechazó la operación
-                                      if (result == PaymentConfirmationResult.rejected) {
-                                        if (dialogCtx.mounted) {
-                                          Navigator.pop(dialogCtx);
+                                          return;
                                         }
 
-                                        await auth.refreshAccountBalance();
-
-                                        if (payment.confirmedTransaction != null && parentContext.mounted) {
-                                          parentContext.read<HistoryProvider>().addTransactionLocally(payment.confirmedTransaction!);
-                                        }
-
-                                        if (parentContext.mounted) {
-                                          Navigator.pushReplacement(
-                                            parentContext,
-                                            MaterialPageRoute(builder: (_) => const PaymentResultScreen()),
-                                          );
-                                        }
-                                        return;
-                                      }
-
-                                      // Caso 3: Pago aprobado
-                                      auth.deductBalance(payment.amount);
-                                      if (payment.confirmedTransaction != null && parentContext.mounted) {
-                                        parentContext.read<HistoryProvider>().addTransactionLocally(payment.confirmedTransaction!);
-                                      }
-
-                                      if (dialogCtx.mounted) {
-                                        Navigator.pop(dialogCtx);
-                                      }
-
-                                      if (parentContext.mounted) {
-                                        Navigator.pushReplacement(
-                                          parentContext,
-                                          MaterialPageRoute(builder: (_) => const PaymentResultScreen()),
+                                        await proceedToTokenAndPay();
+                                      } else if (currentStep == 10) {
+                                        final gaOk = await GoogleAuthenticatorVerifyStep.verifyAndLink(
+                                          email,
+                                          _gaController.text,
                                         );
+                                        if (!gaOk) {
+                                          setModalState(() {
+                                            localError = 'Código de Google Authenticator incorrecto. Verifica los 6 dígitos actuales de tu app.';
+                                          });
+                                          return;
+                                        }
+                                        await proceedToTokenAndPay();
                                       }
                                     },
                               icon: const Icon(Icons.arrow_forward_rounded, size: 16),
-                              label: const Text('Confirmar y Pagar', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+                              label: Text(
+                                currentStep == 10 ? 'Validar y Pagar' : 'Confirmar y Pagar',
+                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+                              ),
                             ),
                           ),
                         ],

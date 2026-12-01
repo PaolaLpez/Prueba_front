@@ -48,7 +48,8 @@ class Validators {
     final clean = value.trim();
 
     // Telcel / Telefonía suelen ser números de 10 dígitos
-    final isTelefonia = productName?.toLowerCase().contains('telcel') == true ||
+    final isTelefonia = tipoReferencia == 'TELEFONIA' ||
+        productName?.toLowerCase().contains('telcel') == true ||
         productName?.toLowerCase().contains('movistar') == true ||
         productName?.toLowerCase().contains('at&t') == true ||
         productName?.toLowerCase().contains('recarga') == true;
@@ -56,7 +57,10 @@ class Validators {
     if (isTelefonia) {
       final digits = clean.replaceAll(RegExp(r'\D'), '');
       if (digits.length != 10) {
-        return 'Para recargas telefónicas, la referencia debe ser el número a 10 dígitos';
+        return 'Para recargas telefónicas, el número debe ser de exactamente 10 dígitos';
+      }
+      if (RegExp(r'^0+$').hasMatch(digits)) {
+        return 'El número a recargar no puede ser puros ceros';
       }
       return null;
     }

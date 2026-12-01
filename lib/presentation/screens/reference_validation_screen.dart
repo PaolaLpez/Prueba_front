@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/utils/formatters.dart';
@@ -297,11 +298,25 @@ class _ReferenceValidationScreenState extends State<ReferenceValidationScreen> {
                             prefixIcon: isTelefonia ? Icons.phone_android_rounded : Icons.qr_code_rounded,
                             keyboardType: isTelefonia ? TextInputType.phone : TextInputType.text,
                             brandColor: brandColor,
-                            validator: (val) => Validators.reference(val, productName: product.nombre),
+                            maxLength: isTelefonia ? 10 : null,
+                            inputFormatters: isTelefonia
+                                ? [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                    LengthLimitingTextInputFormatter(10),
+                                  ]
+                                : null,
+                            validator: (val) => Validators.reference(
+                              val,
+                              tipoReferencia: isTelefonia ? 'TELEFONIA' : null,
+                              productName: product.nombre,
+                            ),
                             extraAction: isTelefonia
                                 ? InkWell(
                                     onTap: () {
-                                      _referenceController.text = userPhone;
+                                      final cleanPhone = userPhone.length > 10
+                                          ? userPhone.substring(0, 10)
+                                          : userPhone;
+                                      _referenceController.text = cleanPhone;
                                       setState(() {});
                                     },
                                     borderRadius: BorderRadius.circular(6),
@@ -335,6 +350,11 @@ class _ReferenceValidationScreenState extends State<ReferenceValidationScreen> {
                             prefixIcon: Icons.mark_email_read_rounded,
                             keyboardType: TextInputType.phone,
                             brandColor: brandColor,
+                            maxLength: 10,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                              LengthLimitingTextInputFormatter(10),
+                            ],
                             validator: Validators.phone,
                           ),
                           const SizedBox(height: 16),
@@ -673,6 +693,8 @@ class _ReferenceValidationScreenState extends State<ReferenceValidationScreen> {
     bool readOnly = false,
     Widget? extraAction,
     String? suffixText,
+    int? maxLength,
+    List<TextInputFormatter>? inputFormatters,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -708,6 +730,11 @@ class _ReferenceValidationScreenState extends State<ReferenceValidationScreen> {
             controller: controller,
             keyboardType: keyboardType,
             readOnly: readOnly,
+            maxLength: maxLength,
+            inputFormatters: inputFormatters,
+            buildCounter: maxLength != null
+                ? (_, {required currentLength, required isFocused, maxLength}) => null
+                : null,
             style: TextStyle(
               fontSize: 14.5,
               fontWeight: FontWeight.w700,

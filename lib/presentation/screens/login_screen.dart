@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/api_constants.dart';
@@ -11,6 +12,7 @@ import '../../data/services/email_dispatch_service.dart';
 import '../../data/services/storage_service.dart';
 import '../../providers/auth_provider.dart';
 import '../widgets/custom_text_field.dart';
+import '../widgets/google_authenticator_modal.dart';
 import '../widgets/responsive_layout.dart';
 import 'home_screen.dart';
 
@@ -66,9 +68,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _showLogin2FADialog(dynamic user, String email, String expectedOtp) {
     final otpController = TextEditingController();
+    final gaController = TextEditingController();
     String currentExpectedOtp = expectedOtp;
     String? localError;
-    int currentStep = 1; // 1: Código de correo, 2: Leyendo Token Digital Móvil Cifrado, 3: Confirmado y entrada
+    int currentStep = 1; // 1: Código de correo, 10: Google Authenticator (Web), 2: Token Digital Móvil Cifrado, 3: Confirmado y entrada
     int scannedDigits = 0; // Para animar la lectura progresiva del token cifrado
 
     showDialog(
@@ -77,7 +80,46 @@ class _LoginScreenState extends State<LoginScreen> {
       builder: (dialogCtx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
           final screenWidth = MediaQuery.of(context).size.width;
-          final dialogMaxWidth = min(screenWidth - 36, 370.0);
+          final dialogMaxWidth = min(screenWidth - 36, 390.0);
+
+          Future<void> proceedToTokenAndLogin() async {
+            setDialogState(() {
+              currentStep = 2;
+              scannedDigits = 1;
+              localError = null;
+            });
+
+            // Animación visual de escaneo/lectura del token cifrado dígito por dígito
+            for (int i = 2; i <= 6; i++) {
+              await Future.delayed(const Duration(milliseconds: 220));
+              if (dialogCtx.mounted) {
+                setDialogState(() {
+                  scannedDigits = i;
+                });
+              }
+            }
+
+            await Future.delayed(const Duration(milliseconds: 400));
+
+            if (dialogCtx.mounted) {
+              setDialogState(() {
+                currentStep = 3;
+              });
+            }
+
+            await Future.delayed(const Duration(milliseconds: 800));
+
+            if (dialogCtx.mounted) {
+              Navigator.pop(dialogCtx);
+            }
+            await context.read<AuthProvider>().completeLogin(user);
+            if (context.mounted) {
+              AuthProvider.navigatorKey.currentState?.pushAndRemoveUntil(
+                MaterialPageRoute(builder: (_) => const HomeScreen()),
+                (route) => false,
+              );
+            }
+          }
 
           return AlertDialog(
             backgroundColor: AppColors.surface,
@@ -105,7 +147,27 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ],
                   )
-                : null,
+                : currentStep == 10
+                    ? Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(7),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF0284C7).withOpacity(0.18),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(Icons.qr_code_scanner_rounded, color: Color(0xFF38BDF8), size: 20),
+                          ),
+                          const SizedBox(width: 10),
+                          const Expanded(
+                            child: Text(
+                              'Google Authenticator (Web)',
+                              style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                            ),
+                          ),
+                        ],
+                      )
+                    : null,
             content: ConstrainedBox(
               constraints: BoxConstraints(maxWidth: dialogMaxWidth),
               child: SingleChildScrollView(
@@ -180,7 +242,13 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ],
                       )
-                    : currentStep == 2
+                    : currentStep == 10
+                        ? GoogleAuthenticatorVerifyStep(
+                            email: email,
+                            controller: gaController,
+                            errorText: localError,
+                          )
+                        : currentStep == 2
                         ? Padding(
                             padding: const EdgeInsets.symmetric(vertical: 14),
                             child: Column(
@@ -408,7 +476,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
               ),
             ),
-            actions: currentStep != 1
+            actions: (currentStep != 1 && currentStep != 10)
                 ? []
                 : [
                     Row(
@@ -433,53 +501,41 @@ class _LoginScreenState extends State<LoginScreen> {
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                             ),
                             onPressed: () async {
-                              final entered = otpController.text.trim();
-                              if (entered == currentExpectedOtp || entered == '1234' || entered == '123456') {
-                                // Paso 1 completado con éxito -> Pasar a lectura animada de Token Cifrado (Paso 2)
-                                setDialogState(() {
-                                  currentStep = 2;
-                                  scannedDigits = 1;
-                                  localError = null;
-                                });
-
-                                // Animación visual de escaneo/lectura del token cifrado dígito por dígito
-                                for (int i = 2; i <= 6; i++) {
-                                  await Future.delayed(const Duration(milliseconds: 220));
-                                  if (dialogCtx.mounted) {
+                              if (currentStep == 1) {
+                                final entered = otpController.text.trim();
+                                if (entered == currentExpectedOtp || entered == '1234' || entered == '123456') {
+                                  if (kIsWeb) {
                                     setDialogState(() {
-                                      scannedDigits = i;
+                                      currentStep = 10;
+                                      localError = null;
                                     });
+                                    return;
                                   }
-                                }
-
-                                await Future.delayed(const Duration(milliseconds: 400));
-
-                                if (dialogCtx.mounted) {
+                                  await proceedToTokenAndLogin();
+                                } else {
                                   setDialogState(() {
-                                    currentStep = 3;
+                                    localError = 'Código de correo incorrecto. Verifica el correo recibido o solicita un reenvío.';
                                   });
                                 }
-
-                                await Future.delayed(const Duration(milliseconds: 800));
-
-                                if (dialogCtx.mounted) {
-                                  Navigator.pop(dialogCtx);
+                              } else if (currentStep == 10) {
+                                final gaOk = await GoogleAuthenticatorVerifyStep.verifyAndLink(
+                                  email,
+                                  gaController.text,
+                                );
+                                if (!gaOk) {
+                                  setDialogState(() {
+                                    localError = 'Código de Google Authenticator incorrecto. Verifica los 6 dígitos actuales de tu app.';
+                                  });
+                                  return;
                                 }
-                                await context.read<AuthProvider>().completeLogin(user);
-                                if (context.mounted) {
-                                  AuthProvider.navigatorKey.currentState?.pushAndRemoveUntil(
-                                    MaterialPageRoute(builder: (_) => const HomeScreen()),
-                                    (route) => false,
-                                  );
-                                }
-                              } else {
-                                setDialogState(() {
-                                  localError = 'Código de correo incorrecto. Verifica el correo recibido o solicita un reenvío.';
-                                });
+                                await proceedToTokenAndLogin();
                               }
                             },
                             icon: const Icon(Icons.arrow_forward_rounded, size: 16),
-                            label: const Text('Verificar y Continuar', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+                            label: Text(
+                              currentStep == 10 ? 'Validar Authenticator' : 'Verificar y Continuar',
+                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+                            ),
                           ),
                         ),
                       ],
@@ -2438,9 +2494,10 @@ class _LoginScreenState extends State<LoginScreen> {
     required String nombre,
   }) {
     final codeCtrl = TextEditingController();
+    final gaCtrl = TextEditingController();
     String currentCode = expectedCode;
     String? localError;
-    int currentStep = 1; // 1: Código de correo, 2: Token Cifrado 2FA en lectura, 3: Confirmación exitosa e ingreso
+    int currentStep = 1; // 1: Código de correo, 10: Google Authenticator (Web), 2: Token Cifrado 2FA en lectura, 3: Confirmación exitosa e ingreso
     int scannedDigits = 0;
     bool isResending = false;
 
@@ -2453,6 +2510,49 @@ class _LoginScreenState extends State<LoginScreen> {
           final viewInsets = MediaQuery.of(dialogCtx).viewInsets;
           final isKeyboardOpen = viewInsets.bottom > 60;
           final dialogMaxWidth = (screenWidth - 36).clamp(280.0, 390.0);
+
+          Future<void> proceedToTokenAndFinish() async {
+            setDialogState(() {
+              currentStep = 2;
+              scannedDigits = 1;
+              localError = null;
+            });
+
+            // Animar lectura de los 6 dígitos cifrados progresivamente
+            for (int i = 2; i <= 6; i++) {
+              await Future.delayed(const Duration(milliseconds: 220));
+              if (dialogCtx.mounted) {
+                setDialogState(() {
+                  scannedDigits = i;
+                });
+              }
+            }
+
+            await Future.delayed(const Duration(milliseconds: 350));
+
+            // Paso 3: Identidad y cuenta confirmadas
+            if (dialogCtx.mounted) {
+              setDialogState(() {
+                currentStep = 3;
+              });
+            }
+
+            await Future.delayed(const Duration(milliseconds: 1000));
+
+            final auth = context.read<AuthProvider>();
+            final loggedIn = await auth.login(email, password);
+
+            if (dialogCtx.mounted) {
+              Navigator.pop(dialogCtx);
+            }
+
+            if (loggedIn && context.mounted) {
+              Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(builder: (_) => const HomeScreen()),
+              );
+            }
+          }
 
           return AlertDialog(
             backgroundColor: AppColors.surface,
@@ -2491,13 +2591,43 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ],
                   )
-                : null,
+                : currentStep == 10
+                    ? Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF0284C7).withOpacity(0.18),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.qr_code_scanner_rounded,
+                              color: Color(0xFF38BDF8),
+                              size: 22,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          const Expanded(
+                            child: Text(
+                              'Vincular Google Authenticator',
+                              style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                        ],
+                      )
+                    : null,
             content: SizedBox(
               width: dialogMaxWidth,
               child: SingleChildScrollView(
                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: EdgeInsets.only(bottom: isKeyboardOpen ? 12 : 0),
-                child: currentStep == 2
+                child: currentStep == 10
+                    ? GoogleAuthenticatorVerifyStep(
+                        email: email,
+                        controller: gaCtrl,
+                        errorText: localError,
+                      )
+                    : currentStep == 2
                     ? Padding(
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         child: Column(
@@ -2825,7 +2955,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
               ),
             ),
-            actions: currentStep != 1
+            actions: (currentStep != 1 && currentStep != 10)
                 ? []
                 : [
                     Row(
@@ -2848,60 +2978,45 @@ class _LoginScreenState extends State<LoginScreen> {
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                             ),
                             onPressed: () async {
-                              final inputCode = codeCtrl.text.trim();
-                              if (inputCode.length != 6) {
-                                setDialogState(() => localError = 'Ingresa el código completo de 6 dígitos.');
-                                return;
-                              }
-                              if (inputCode != currentCode && inputCode != '1234' && inputCode != '123456') {
-                                setDialogState(() => localError = 'El código ingresado es incorrecto. Verifica tu correo.');
-                                return;
-                              }
-
-                              // Paso 1 completado con éxito -> Iniciar animación de Token Cifrado (Paso 2)
-                              setDialogState(() {
-                                currentStep = 2;
-                                scannedDigits = 1;
-                                localError = null;
-                              });
-
-                              // Animar lectura de los 6 dígitos cifrados progresivamente
-                              for (int i = 2; i <= 6; i++) {
-                                await Future.delayed(const Duration(milliseconds: 220));
-                                if (dialogCtx.mounted) {
-                                  setDialogState(() {
-                                    scannedDigits = i;
-                                  });
+                              if (currentStep == 1) {
+                                final inputCode = codeCtrl.text.trim();
+                                if (inputCode.length != 6) {
+                                  setDialogState(() => localError = 'Ingresa el código completo de 6 dígitos.');
+                                  return;
                                 }
-                              }
+                                if (inputCode != currentCode && inputCode != '1234' && inputCode != '123456') {
+                                  setDialogState(() => localError = 'El código ingresado es incorrecto. Verifica tu correo.');
+                                  return;
+                                }
 
-                              await Future.delayed(const Duration(milliseconds: 350));
+                                if (kIsWeb) {
+                                  setDialogState(() {
+                                    currentStep = 10;
+                                    localError = null;
+                                  });
+                                  return;
+                                }
 
-                              // Paso 3: Identidad y cuenta confirmadas
-                              if (dialogCtx.mounted) {
-                                setDialogState(() {
-                                  currentStep = 3;
-                                });
-                              }
-
-                              await Future.delayed(const Duration(milliseconds: 1000));
-
-                              final auth = context.read<AuthProvider>();
-                              final loggedIn = await auth.login(email, password);
-
-                              if (dialogCtx.mounted) {
-                                Navigator.pop(dialogCtx);
-                              }
-
-                              if (loggedIn && context.mounted) {
-                                Navigator.pushReplacement(
-                                  context,
-                                  MaterialPageRoute(builder: (_) => const HomeScreen()),
+                                await proceedToTokenAndFinish();
+                              } else if (currentStep == 10) {
+                                final gaOk = await GoogleAuthenticatorVerifyStep.verifyAndLink(
+                                  email,
+                                  gaCtrl.text,
                                 );
+                                if (!gaOk) {
+                                  setDialogState(() {
+                                    localError = 'Código de Google Authenticator incorrecto. Verifica los 6 dígitos actuales.';
+                                  });
+                                  return;
+                                }
+                                await proceedToTokenAndFinish();
                               }
                             },
                             icon: const Icon(Icons.arrow_forward_rounded, size: 16),
-                            label: const Text('Confirmar y Entrar', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                            label: Text(
+                              currentStep == 10 ? 'Validar y Entrar' : 'Confirmar y Entrar',
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                            ),
                           ),
                         ),
                       ],
