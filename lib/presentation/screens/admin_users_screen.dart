@@ -589,6 +589,18 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                   ),
 
                   ElevatedButton.icon(
+                    onPressed: isActivo ? () => _showAssignBalanceModal(user) : null,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: isActivo ? const Color(0xFF10B981) : Colors.grey.shade800,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    ),
+                    icon: const Icon(Icons.add_card_rounded, size: 16),
+                    label: const Text('Agregar Saldo', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                  ),
+
+                  ElevatedButton.icon(
                     onPressed: isActivo ? () => _showTransferModal(user) : null,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: isActivo ? const Color(0xFF0284C7) : Colors.grey.shade800,
@@ -737,6 +749,273 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
         );
       }
     }
+  }
+
+  // Modal para asignar / agregar saldo directamente a un usuario desde el Administrador
+  void _showAssignBalanceModal(ClientProfileModel user) {
+    final amountController = TextEditingController();
+    final conceptController = TextEditingController(text: 'Asignación de saldo por Administrador');
+    String? localError;
+    bool isProcessing = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (modalCtx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final auth = context.read<AuthProvider>();
+          final userAccount = user.numeroCuenta ?? '';
+          final currentBal = user.saldoDisponible ?? 0.0;
+
+          return Container(
+            padding: EdgeInsets.only(
+              left: 24,
+              right: 24,
+              top: 24,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+            ),
+            decoration: const BoxDecoration(
+              color: Color(0xFF0F172A),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.add_card_rounded, color: Color(0xFF10B981), size: 22),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'Agregar Saldo a Usuario',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Colors.white),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(modalCtx),
+                        icon: const Icon(Icons.close, color: AppColors.textMuted),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Tarjeta informativa de usuario destino
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1E293B),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.white.withOpacity(0.08)),
+                    ),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 20,
+                          backgroundColor: const Color(0xFF10B981).withOpacity(0.2),
+                          child: const Icon(Icons.person, color: Color(0xFF34D399), size: 20),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(user.nombreCompleto, style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white, fontSize: 14)),
+                              Text(
+                                'Cta: ${userAccount.isNotEmpty ? userAccount : "Sin cuenta"} • Saldo actual: ${Formatters.formatCurrency(currentBal)}',
+                                style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  CustomTextField(
+                    controller: amountController,
+                    label: 'Monto a Agregar (\$ MXN)',
+                    hint: '0.00',
+                    prefixIcon: Icons.attach_money_rounded,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  ),
+                  const SizedBox(height: 10),
+
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [100.0, 250.0, 500.0, 1000.0, 2500.0, 5000.0].map((amt) {
+                      return InkWell(
+                        onTap: () {
+                          amountController.text = amt.toStringAsFixed(2);
+                          setModalState(() {});
+                        },
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1E293B),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFF10B981).withOpacity(0.35)),
+                          ),
+                          child: Text(
+                            '+ \$${amt.toInt()}',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF34D399)),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 16),
+
+                  CustomTextField(
+                    controller: conceptController,
+                    label: 'Concepto / Motivo',
+                    hint: 'ej. Asignación inicial de saldo',
+                    prefixIcon: Icons.description_outlined,
+                  ),
+                  const SizedBox(height: 16),
+
+                  if (localError != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.errorBg.withOpacity(0.3),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.error),
+                      ),
+                      child: Text(localError!, style: const TextStyle(color: Color(0xFFFECACA), fontSize: 12)),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+
+                  ElevatedButton(
+                    onPressed: isProcessing
+                        ? null
+                        : () async {
+                            if (userAccount.isEmpty) {
+                              setModalState(() => localError = 'Este usuario no tiene un número de cuenta asignado.');
+                              return;
+                            }
+                            final rawAmount = double.tryParse(amountController.text.trim()) ?? 0.0;
+                            if (rawAmount <= 0) {
+                              setModalState(() => localError = 'Ingresa un monto válido mayor a \$0.00');
+                              return;
+                            }
+
+                            setModalState(() {
+                              isProcessing = true;
+                              localError = null;
+                            });
+
+                            final concept = conceptController.text.trim().isNotEmpty
+                                ? conceptController.text.trim()
+                                : 'Asignación de saldo por Administrador';
+
+                            final result = await auth.assignBalanceToUser(
+                              toAccount: userAccount,
+                              amount: rawAmount,
+                              concept: concept,
+                            );
+
+                            if (result != null) {
+                              final newBal = (result['nuevoSaldo'] as num?)?.toDouble() ?? (currentBal + rawAmount);
+                              final folio = result['folio']?.toString() ?? 'ASIG-${DateTime.now().millisecondsSinceEpoch}';
+                              final adminName = auth.currentUser?.nombreCliente ?? 'Administrador GestoPago';
+
+                              final userTx = TransactionRecordModel(
+                                id: 'TRX-ASIG-${DateTime.now().millisecondsSinceEpoch}',
+                                transaccionId: 'TRX-ASIG-${DateTime.now().millisecondsSinceEpoch}',
+                                trace: 'GP-ASIG-${DateTime.now().millisecondsSinceEpoch % 100000}',
+                                nombreServicio: 'Abono de Saldo (Admin)',
+                                logoUrl: '',
+                                fechaOperacion: DateTime.now(),
+                                referencia: concept,
+                                importe: rawAmount,
+                                numeroCuenta: userAccount,
+                                estado: 'EXITOSA',
+                                telefono: user.telefonoMovil,
+                                clienteId: user.id,
+                                folio: folio,
+                                autorizacion: 'AUT-${(DateTime.now().millisecondsSinceEpoch % 900000) + 100000}',
+                                ticket: {
+                                  'header': {
+                                    'Tipo': 'ASIGNACIÓN DE SALDO ADMINISTRATIVA',
+                                    'Emisor': adminName,
+                                    'Fecha': DateTime.now().toIso8601String(),
+                                  },
+                                  'body': {
+                                    'Cuenta': userAccount,
+                                    'Monto': Formatters.formatCurrency(rawAmount),
+                                    'Concepto': concept,
+                                    'Folio': folio,
+                                    'Estado': 'ACREDITADA',
+                                  }
+                                },
+                              );
+                              await StorageService().saveTransaction(userTx);
+
+                              if (mounted) {
+                                context.read<HistoryProvider>().addTransactionLocally(userTx, currentIsAdmin: auth.isAdmin);
+                              }
+
+                              try {
+                                await EmailDispatchService.sendTransferReceivedEmail(
+                                  toEmail: user.correo,
+                                  toName: user.nombreCompleto,
+                                  fromName: adminName,
+                                  amount: rawAmount,
+                                  toAccount: userAccount,
+                                  newBalance: newBal,
+                                  concept: concept,
+                                );
+                              } catch (_) {}
+
+                              if (modalCtx.mounted) {
+                                Navigator.pop(modalCtx);
+                                _showTransferSuccessDialog(user, rawAmount, {
+                                  ...result,
+                                  'folioTransferencia': folio,
+                                });
+                              }
+                            } else {
+                              setModalState(() {
+                                isProcessing = false;
+                                localError = auth.errorMessage ?? 'No se pudo asignar el saldo en el servidor.';
+                              });
+                            }
+                          },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF10B981),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child: isProcessing
+                        ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                        : const Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.check_circle_rounded, size: 18),
+                              SizedBox(width: 8),
+                              Text('Agregar Saldo al Usuario', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                            ],
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   // Modal para realizar transferencia bancaria hacia el usuario con verificación 2FA

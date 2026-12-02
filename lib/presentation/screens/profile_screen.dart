@@ -10,6 +10,7 @@ import '../../data/services/email_dispatch_service.dart';
 import '../../data/services/storage_service.dart';
 import '../../providers/auth_provider.dart';
 import '../widgets/google_authenticator_modal.dart';
+import '../widgets/recharge_balance_modal.dart';
 import '../widgets/responsive_layout.dart';
 import 'login_screen.dart';
 
@@ -961,7 +962,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
         ? ((account != null && account.numeroCuenta.startsWith('9999'))
             ? account.saldoDisponible
             : (profile?.saldoDisponible ?? 100000.00))
-        : (account?.saldoDisponible ?? profile?.saldoDisponible ?? 500.00);
+        : (account?.saldoDisponible ?? profile?.saldoDisponible ?? 0.00);
 
     return Scaffold(
       body: SingleChildScrollView(
@@ -1310,6 +1311,27 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
               ),
             ],
           ),
+          if (!context.read<AuthProvider>().isAdmin) ...[
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () => showRechargeBalanceModal(context),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF10B981),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 16),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  elevation: 0,
+                ),
+                icon: const Icon(Icons.add_card_rounded, size: 18),
+                label: const Text(
+                  '+ Recargar Saldo',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

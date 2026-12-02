@@ -4,6 +4,7 @@ import '../../core/utils/formatters.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/catalog_provider.dart';
 import '../../providers/history_provider.dart';
+import '../widgets/recharge_balance_modal.dart';
 import 'catalog_screen.dart';
 import 'history_screen.dart';
 import 'login_screen.dart';
@@ -267,32 +268,40 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         actions: [
-          // Saldo disponible compacto visible en móvil
+          // Saldo disponible compacto visible en móvil (tocar para recargar saldo)
           if (!showSidebar)
-            Container(
-              margin: const EdgeInsets.symmetric(vertical: 16, horizontal: 2),
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-              decoration: BoxDecoration(
-                color: const Color(0xFF10B981).withOpacity(0.15),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xFF10B981).withOpacity(0.35)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.account_balance_wallet_rounded, color: Color(0xFF34D399), size: 12),
-                  const SizedBox(width: 4),
-                  Text(
-                    auth.isAdmin
-                        ? Formatters.formatCurrency(
-                            (account != null && account.numeroCuenta.startsWith('9999'))
-                                ? account.saldoDisponible
-                                : 100000.00,
-                          )
-                        : (account != null ? Formatters.formatCurrency(account.saldoDisponible) : '\$0.00'),
-                    style: const TextStyle(color: Color(0xFF34D399), fontSize: 11, fontWeight: FontWeight.w800),
-                  ),
-                ],
+            InkWell(
+              onTap: !auth.isAdmin ? () => showRechargeBalanceModal(context) : null,
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                margin: const EdgeInsets.symmetric(vertical: 16, horizontal: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF10B981).withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFF10B981).withOpacity(0.35)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.account_balance_wallet_rounded, color: Color(0xFF34D399), size: 12),
+                    const SizedBox(width: 4),
+                    Text(
+                      auth.isAdmin
+                          ? Formatters.formatCurrency(
+                              (account != null && account.numeroCuenta.startsWith('9999'))
+                                  ? account.saldoDisponible
+                                  : 100000.00,
+                            )
+                          : (account != null ? Formatters.formatCurrency(account.saldoDisponible) : '\$0.00'),
+                      style: const TextStyle(color: Color(0xFF34D399), fontSize: 11, fontWeight: FontWeight.w800),
+                    ),
+                    if (!auth.isAdmin) ...[
+                      const SizedBox(width: 4),
+                      const Icon(Icons.add_circle_rounded, color: Color(0xFF34D399), size: 13),
+                    ],
+                  ],
+                ),
               ),
             ),
 
@@ -502,7 +511,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             ? ((account != null && account.numeroCuenta.startsWith('9999'))
                                 ? account.saldoDisponible
                                 : 100000.00)
-                            : (account?.saldoDisponible ?? 1500.00))
+                            : (account?.saldoDisponible ?? 0.00))
                         : '••••••••',
                     style: const TextStyle(
                       fontSize: 17,
@@ -526,6 +535,28 @@ class _HomeScreenState extends State<HomeScreen> {
                       const Icon(Icons.copy_rounded, size: 12, color: Color(0xFF38BDF8)),
                     ],
                   ),
+                  if (!auth.isAdmin) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: () => showRechargeBalanceModal(context),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF10B981),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 10),
+                          minimumSize: const Size(0, 32),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                          elevation: 0,
+                        ),
+                        icon: const Icon(Icons.add_rounded, size: 15),
+                        label: const Text(
+                          'Recargar Saldo',
+                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

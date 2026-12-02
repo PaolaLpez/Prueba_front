@@ -107,7 +107,7 @@ class AuthService {
     String sexo = 'FEMENINO',
     String nacionalidad = 'MEXICANA',
     String estadoCivil = 'SOLTERO',
-    double saldoInicial = 500.0,
+    double saldoInicial = 0.0,
   }) async {
     final curpUpper = curp.trim().toUpperCase();
     String sexoFinal = sexo;
@@ -256,6 +256,96 @@ class AuthService {
     throw ApiException(
       statusCode: 500,
       message: 'No fue posible completar la transferencia',
+    );
+  }
+
+  /// Asigna o agrega saldo directamente a la cuenta de un usuario por parte del Administrador (POST /cuentas/asignar-saldo)
+  Future<Map<String, dynamic>> assignBalance({
+    required String numeroCuenta,
+    required double amount,
+    String concept = 'Asignación de saldo por Administrador',
+    String? token,
+  }) async {
+    try {
+      final response = await _apiClient.post(
+        '${ApiConstants.cuentasEndpoint}/asignar-saldo',
+        body: {
+          'numeroCuenta': numeroCuenta.trim(),
+          'monto': amount,
+          'concepto': concept.trim(),
+        },
+        token: token,
+      );
+
+      if (response is Map<String, dynamic>) {
+        return response;
+      }
+    } catch (_) {
+      // Fallback al endpoint de transferencia administrativa si el backend aún no ha desplegado /asignar-saldo
+      try {
+        return await transferFunds(
+          fromAccount: '9999000001',
+          toAccount: numeroCuenta,
+          amount: amount,
+          concept: concept,
+          token: token,
+        );
+      } catch (_) {
+        return await transferFunds(
+          fromAccount: '9999000002',
+          toAccount: numeroCuenta,
+          amount: amount,
+          concept: concept,
+          token: token,
+        );
+      }
+    }
+
+    throw ApiException(
+      statusCode: 500,
+      message: 'No fue posible asignar el saldo a la cuenta',
+    );
+  }
+
+  /// Recarga / fondeo de saldo realizado por el propio usuario (POST /cuentas/recargar)
+  Future<Map<String, dynamic>> rechargeBalance({
+    required String numeroCuenta,
+    required double amount,
+    required String metodo, // 'TARJETA' o 'SPEI'
+    required String referencia,
+    String? token,
+  }) async {
+    try {
+      final response = await _apiClient.post(
+        '${ApiConstants.cuentasEndpoint}/recargar',
+        body: {
+          'numeroCuenta': numeroCuenta.trim(),
+          'monto': amount,
+          'metodo': metodo.trim().toUpperCase(),
+          'referencia': referencia.trim(),
+        },
+        token: token,
+      );
+
+      if (response is Map<String, dynamic>) {
+        return response;
+      }
+    } catch (_) {
+      // Fallback si el backend remoto aún no despliega /cuentas/recargar
+      final concept = metodo.toUpperCase() == 'SPEI'
+          ? 'Depósito SPEI recibido ($referencia)'
+          : 'Recarga de saldo con tarjeta $referencia';
+      return await assignBalance(
+        numeroCuenta: numeroCuenta,
+        amount: amount,
+        concept: concept,
+        token: token,
+      );
+    }
+
+    throw ApiException(
+      statusCode: 500,
+      message: 'No fue posible acreditar la recarga de saldo',
     );
   }
 }

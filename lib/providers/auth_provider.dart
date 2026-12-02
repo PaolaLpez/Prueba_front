@@ -470,7 +470,7 @@ class AuthProvider extends ChangeNotifier {
         notifyListeners();
         return;
       }
-      final defaultBal = _currentUser?.isAdmin == true ? 100000.00 : 500.00;
+      final defaultBal = _currentUser?.isAdmin == true ? 100000.00 : 0.00;
       _currentAccount ??= AccountModel(
         numeroCuenta: accNumber,
         estatus: 'ACTIVA',
@@ -918,6 +918,138 @@ class AuthProvider extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
       return response;
+    } catch (e) {
+      _isLoading = false;
+      _errorMessage = e.toString().replaceAll('ApiException: ', '');
+      notifyListeners();
+      return null;
+    }
+  }
+
+  /// Asigna / agrega saldo directamente a la cuenta de un usuario (exclusivo Administrador)
+  Future<Map<String, dynamic>?> assignBalanceToUser({
+    required String toAccount,
+    required double amount,
+    String concept = 'Asignación de saldo por Administrador',
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final response = await _authService.assignBalance(
+        numeroCuenta: toAccount,
+        amount: amount,
+        concept: concept,
+        token: _currentUser?.token,
+      );
+
+      final index = _allUsers.indexWhere((u) => u.numeroCuenta == toAccount);
+      double updatedBalance = amount;
+
+      if (response['saldoDisponible'] != null) {
+        updatedBalance = double.tryParse(response['saldoDisponible'].toString()) ?? amount;
+      } else if (response['saldoNuevoDestino'] != null) {
+        updatedBalance = double.tryParse(response['saldoNuevoDestino'].toString()) ?? amount;
+      } else if (index != -1) {
+        updatedBalance = (_allUsers[index].saldoDisponible ?? 0.0) + amount;
+      }
+
+      await _storageService.saveAccountBalance(toAccount, updatedBalance);
+
+      if (index != -1) {
+        final old = _allUsers[index];
+        _allUsers[index] = ClientProfileModel(
+          id: old.id,
+          nombre: old.nombre,
+          segundoNombre: old.segundoNombre,
+          apellidoPaterno: old.apellidoPaterno,
+          apellidoMaterno: old.apellidoMaterno,
+          fechaNacimiento: old.fechaNacimiento,
+          curp: old.curp,
+          rfc: old.rfc,
+          sexo: old.sexo,
+          nacionalidad: old.nacionalidad,
+          estadoCivil: old.estadoCivil,
+          correo: old.correo,
+          telefonoMovil: old.telefonoMovil,
+          telefonoAlternativo: old.telefonoAlternativo,
+          ocupacion: old.ocupacion,
+          empresa: old.empresa,
+          ingresoMensual: old.ingresoMensual,
+          activo: old.activo,
+          fechaCreacion: old.fechaCreacion,
+          numeroCuenta: old.numeroCuenta,
+          saldoDisponible: updatedBalance,
+        );
+      }
+
+      _isLoading = false;
+      notifyListeners();
+      return {
+        ...response,
+        'nuevoSaldo': updatedBalance,
+        'folio': response['folioTransferencia'] ?? response['folio'] ?? 'ASIG-${DateTime.now().millisecondsSinceEpoch}',
+      };
+    } catch (e) {
+      _isLoading = false;
+      _errorMessage = e.toString().replaceAll('ApiException: ', '');
+      notifyListeners();
+      return null;
+    }
+  }
+
+  /// Recarga / fondeo de saldo para el usuario autenticado (Tarjeta o SPEI)
+  Future<Map<String, dynamic>?> rechargeAccountBalance({
+    required double amount,
+    required String metodo,
+    required String referencia,
+  }) async {
+    final accNum = _currentAccount?.numeroCuenta ?? _clientProfile?.numeroCuenta ?? _currentUser?.numeroCuenta;
+    if (accNum == null || accNum.isEmpty) {
+      _errorMessage = 'No se encontró un número de cuenta activo.';
+      notifyListeners();
+      return null;
+    }
+
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final response = await _authService.rechargeBalance(
+        numeroCuenta: accNum,
+        amount: amount,
+        metodo: metodo,
+        referencia: referencia,
+        token: _currentUser?.token,
+      );
+
+      final currentBal = _currentAccount?.saldoDisponible ?? _clientProfile?.saldoDisponible ?? 0.0;
+      double newBal = currentBal + amount;
+      if (response['saldoDisponibleActual'] != null) {
+        newBal = double.tryParse(response['saldoDisponibleActual'].toString()) ?? newBal;
+      } else if (response['saldoDisponible'] != null) {
+        newBal = double.tryParse(response['saldoDisponible'].toString()) ?? newBal;
+      } else if (response['saldoNuevoDestino'] != null) {
+        newBal = double.tryParse(response['saldoNuevoDestino'].toString()) ?? newBal;
+      }
+
+      setBalance(newBal);
+
+      final prefix = metodo.toUpperCase() == 'SPEI' ? 'SPEI' : 'REC';
+      final folio = response['folioOperacion']?.toString() ??
+          response['folioTransferencia']?.toString() ??
+          '$prefix-${(DateTime.now().millisecondsSinceEpoch % 90000000) + 10000000}';
+
+      _isLoading = false;
+      notifyListeners();
+      return {
+        ...response,
+        'folioOperacion': folio,
+        'saldoDisponibleActual': newBal,
+        'numeroCuenta': accNum,
+      };
     } catch (e) {
       _isLoading = false;
       _errorMessage = e.toString().replaceAll('ApiException: ', '');

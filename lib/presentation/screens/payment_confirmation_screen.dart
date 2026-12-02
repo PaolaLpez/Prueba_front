@@ -603,7 +603,7 @@ class _PaymentConfirmationScreenState extends State<PaymentConfirmationScreen> {
 
     final product = payment.selectedProduct;
     final account = auth.currentAccount;
-    final saldoDisponible = account?.saldoDisponible ?? 1500.00;
+    final saldoDisponible = account?.saldoDisponible ?? 0.00;
     final saldoSuficiente = saldoDisponible >= payment.amount;
     final saldoRestante = saldoDisponible - payment.amount;
 

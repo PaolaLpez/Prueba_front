@@ -955,6 +955,47 @@ Guarda este comprobante como respaldo oficial.
     );
   }
 
+  /// Despacha código 2FA para autorizar una Recarga / Fondeo de Saldo (Tarjeta o SPEI)
+  static Future<bool> sendRecharge2FAEmail({
+    required String toEmail,
+    required String toName,
+    required String code,
+    required double amount,
+    required String methodLabel,
+    required String reference,
+  }) async {
+    return sendPayment2FAEmail(
+      toEmail: toEmail,
+      toName: toName,
+      code: code,
+      amount: amount,
+      reference: reference,
+      productName: 'Recarga de Saldo ($methodLabel)',
+    );
+  }
+
+  /// Despacha correo de confirmación cuando se acredita una Recarga / Depósito SPEI
+  static Future<bool> sendRechargeConfirmationEmail({
+    required String toEmail,
+    required String toName,
+    required double amount,
+    required String accountNumber,
+    required double newBalance,
+    required String methodLabel,
+    required String reference,
+    required String folio,
+  }) async {
+    return sendTransferReceivedEmail(
+      toEmail: toEmail,
+      toName: toName,
+      fromName: 'Fondeo GestoPago ($methodLabel)',
+      amount: amount,
+      toAccount: accountNumber,
+      newBalance: newBalance,
+      concept: '$methodLabel • Ref: $reference • Folio: $folio',
+    );
+  }
+
   static Future<bool> _sendEmail({
     required String toEmail,
     required String toName,
