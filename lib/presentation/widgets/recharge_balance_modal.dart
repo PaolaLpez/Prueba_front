@@ -74,24 +74,6 @@ class _RechargeBalanceSheetState extends State<_RechargeBalanceSheet> {
     super.dispose();
   }
 
-  /// Algoritmo oficial de Luhn para validar tarjetas de crédito/débito
-  bool _isValidLuhn(String digits) {
-    if (digits.length < 15 || digits.length > 16) return false;
-    int sum = 0;
-    bool alternate = false;
-    for (int i = digits.length - 1; i >= 0; i--) {
-      int n = int.tryParse(digits[i]) ?? -1;
-      if (n < 0) return false;
-      if (alternate) {
-        n *= 2;
-        if (n > 9) n -= 9;
-      }
-      sum += n;
-      alternate = !alternate;
-    }
-    return sum % 10 == 0;
-  }
-
   /// Detecta automáticamente la red de la tarjeta (Visa / Mastercard / Amex)
   String _detectCardBrand(String rawDigits) {
     final d = rawDigits.replaceAll(RegExp(r'\D'), '');
@@ -160,8 +142,8 @@ class _RechargeBalanceSheetState extends State<_RechargeBalanceSheet> {
         setState(() => _localError = 'El número de tarjeta debe contener exactamente 16 dígitos.');
         return;
       }
-      if (!_isValidLuhn(cardDigits)) {
-        setState(() => _localError = 'El número de tarjeta no es válido (falló la verificación Luhn).');
+      if (RegExp(r'^0+$').hasMatch(cardDigits)) {
+        setState(() => _localError = 'El número de tarjeta no puede ser puros ceros.');
         return;
       }
       if (_cardHolderCtrl.text.trim().length < 3) {
@@ -1024,7 +1006,10 @@ class _RechargeBalanceSheetState extends State<_RechargeBalanceSheet> {
                         child: TextFormField(
                           controller: _cvvCtrl,
                           keyboardType: TextInputType.number,
-                          obscureText: true,
+                          obscureText: false,
+                          autofillHints: null,
+                          enableSuggestions: false,
+                          autocorrect: false,
                           inputFormatters: [
                             FilteringTextInputFormatter.digitsOnly,
                             LengthLimitingTextInputFormatter(4),
